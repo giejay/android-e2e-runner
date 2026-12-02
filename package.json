@@ -4,6 +4,10 @@
   "description": "Config-driven parallel Android TV & mobile E2E test orchestrator (Appium + WebdriverIO + Cucumber + Docker Compose)",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/giejay/android-e2e-runner.git"
+  },
   "bin": {
     "android-e2e": "./dist/cli.js",
     "android-e2e-runner": "./dist/cli.js"
@@ -62,6 +66,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "prepare": "npm run build",
     "prepack": "npm run build"
   },
   "dependencies": {
