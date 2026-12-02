@@ -13,11 +13,13 @@ const LOG_TAIL_LINES = 40
 const PROGRESS_MARK = '[e2e '
 const pkgRequire = createRequire(import.meta.url)
 
-function resolveWdioBin(cwd: string): string {
+export function resolveWdioBin(cwd: string): string {
+  const resolveFrom = (req: NodeJS.Require) =>
+    path.resolve(path.dirname(req.resolve('@wdio/cli')), '..', 'bin', 'wdio.js')
   try {
-    return createRequire(path.join(cwd, 'package.json')).resolve('@wdio/cli/bin/wdio.js')
+    return resolveFrom(createRequire(path.join(cwd, 'package.json')))
   } catch {
-    return pkgRequire.resolve('@wdio/cli/bin/wdio.js')
+    return resolveFrom(pkgRequire)
   }
 }
 
@@ -54,10 +56,14 @@ function runWdio(
 ): Promise<number | null> {
   const wdioBin = resolveWdioBin(cwd)
   const wdioConf = resolveWdioConf()
+  const existingNodeOpts = env.NODE_OPTIONS ?? process.env.NODE_OPTIONS ?? ''
+  const nodeOptions = existingNodeOpts.includes('tsx')
+    ? existingNodeOpts
+    : [existingNodeOpts, '--import=tsx'].filter(Boolean).join(' ')
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [wdioBin, 'run', wdioConf, '--spec', `${scenario.uri}:${scenario.line}`], {
       cwd,
-      env: { ...process.env, ...env },
+      env: { ...process.env, ...env, NODE_OPTIONS: nodeOptions },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     const log = fs.createWriteStream(logFile)

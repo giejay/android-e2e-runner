@@ -1,6 +1,6 @@
 {
   "name": "@giejay/android-e2e-runner",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Config-driven parallel Android TV & mobile E2E test orchestrator (Appium + WebdriverIO + Cucumber + Docker Compose)",
   "type": "module",
   "license": "MIT",
