@@ -1,0 +1,87 @@
+{
+  "name": "@giejay/android-e2e-runner",
+  "version": "0.1.0",
+  "description": "Config-driven parallel Android TV & mobile E2E test orchestrator (Appium + WebdriverIO + Cucumber + Docker Compose)",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "android-e2e": "./dist/cli.js",
+    "android-e2e-runner": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./config": {
+      "types": "./dist/config/index.d.ts",
+      "default": "./dist/config/index.js"
+    },
+    "./ui": {
+      "types": "./dist/android/ui.d.ts",
+      "default": "./dist/android/ui.js"
+    },
+    "./keys": {
+      "types": "./dist/android/keys.d.ts",
+      "default": "./dist/android/keys.js"
+    },
+    "./adb": {
+      "types": "./dist/android/adb.d.ts",
+      "default": "./dist/android/adb.js"
+    },
+    "./device": {
+      "types": "./dist/android/device.d.ts",
+      "default": "./dist/android/device.js"
+    },
+    "./hooks": {
+      "types": "./dist/cucumber/hooks.d.ts",
+      "default": "./dist/cucumber/hooks.js"
+    },
+    "./results": {
+      "types": "./dist/cucumber/results.d.ts",
+      "default": "./dist/cucumber/results.js"
+    },
+    "./log": {
+      "types": "./dist/cucumber/log.d.ts",
+      "default": "./dist/cucumber/log.js"
+    },
+    "./stack": {
+      "types": "./dist/stack/stack.d.ts",
+      "default": "./dist/stack/stack.js"
+    },
+    "./orchestrator": {
+      "types": "./dist/orchestrator/index.d.ts",
+      "default": "./dist/orchestrator/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@cucumber/gherkin": "^42.0.1",
+    "@cucumber/messages": "^34.2.1",
+    "@wdio/cli": "^10.1.0",
+    "@wdio/cucumber-framework": "^10.1.0",
+    "@wdio/local-runner": "^10.1.0",
+    "@wdio/spec-reporter": "^10.1.0",
+    "appium": "^3.8.0",
+    "tsx": "^4.23.15"
+  },
+  "peerDependencies": {
+    "@cucumber/cucumber": "^13.0.0",
+    "@wdio/globals": "^10.0.0"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "^13.3.0",
+    "@types/node": "^22.15.0",
+    "@wdio/globals": "^10.1.0",
+    "typescript": "^7.0.2"
+  }
+}
