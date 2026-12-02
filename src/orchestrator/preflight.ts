@@ -43,9 +43,11 @@ function succeeds(command: string, args: string[]): boolean {
 
 function resolveCucumberBin(rootDir: string): string {
   try {
-    return createRequire(path.join(rootDir, 'package.json')).resolve('@cucumber/cucumber/bin/cucumber-js')
+    const projectPkg = createRequire(path.join(rootDir, 'package.json')).resolve('@cucumber/cucumber/package.json')
+    return path.join(path.dirname(projectPkg), 'bin', 'cucumber.js')
   } catch {
-    return pkgRequire.resolve('@cucumber/cucumber/bin/cucumber-js')
+    const pkgPkg = pkgRequire.resolve('@cucumber/cucumber/package.json')
+    return path.join(path.dirname(pkgPkg), 'bin', 'cucumber.js')
   }
 }
 
