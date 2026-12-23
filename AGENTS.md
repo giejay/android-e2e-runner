@@ -8,22 +8,29 @@ device with its own Appium server and, optionally, its own Docker Compose stack;
 
 ## Before you run anything
 
-**Emulators and ports are shared with everything else on the machine.** Check first:
+Several runs can go on at once, of different projects or of the same one, if each uses version 0.2.0 or later:
 
-```bash
-adb devices
-pgrep -af "android-e2e|qemu-system"
-```
+- **Emulators.** A run passes over emulators that another run is using, and refuses one that you pin. It can't see other
+  users, such as a session testing by hand or a project on an older version of this package. Check before you run
+  without `E2E_UDIDS`, and pin yours if in doubt: `E2E_UDIDS=emulator-5580,emulator-5582`.
 
-- Without `E2E_UDIDS`, a run takes the first `emulator-*` serials it finds, also when another project is using them. Pin
-  yours: `E2E_UDIDS=emulator-5580,emulator-5582`. Physical devices are only used when pinned.
-- Slot `i` always uses Appium port `4723+i` and system port `8200+i`. Two projects can't run at once, even on different
-  emulators. Wait for the other run to end.
-- With too few emulators and none pinned, or with `--start-emulators`, the run uses `emulator-5554`, `5556`, … where
-  needed and **shuts down every emulator it used** at the end, including ones that were already running.
-  `emulators stop N` stops the first N of those serials, whoever started them.
-- To use emulators of your own, start each with `-read-only` on a free even port, pin them, and stop only those:
+  ```bash
+  adb devices
+  pgrep -af "android-e2e|qemu-system"
+  ```
+
+  Physical devices are only used when pinned.
+- **Starting them.** With too few free emulators and none pinned, or with `--start-emulators`, the run starts what it
+  needs (`emulator-5554`, `5556`, …) and stops those at the end. Emulators that were already on stay on.
+  `emulators stop N` stops the first N of those serials, whoever started them, unless a run is using one.
+- **Ports.** Each slot claims the lowest free number on the machine and uses it for its Appium port (`4723+n`), system
+  port (`8200+n`), stack ports (`basePort+n`) and compose project. Without other runs that is the slot's own index; if
+  not, the run says so at the start. Never assume a port: read it from the environment.
+- **Memory.** Each emulator takes a few GB. Look at what is free before you add more.
+- To start emulators of your own, use `-read-only` and a free even port, pin them, and stop only those:
   `emulator -avd <AVD> -port 5580 -read-only -no-snapshot-save -no-window`
+
+Claims are files in `~/.android/e2e-runner`. Those of a killed run stop counting by themselves.
 
 Needed once: Docker running (if the project has a stack), `ANDROID_HOME` set, `npm install`, `npx android-e2e setup:appium`.
 
@@ -51,7 +58,7 @@ Needed once: Docker running (if the project has a stack), `ANDROID_HOME` set, `n
 
 Environment: `E2E_UDIDS`, `E2E_SLOTS`, `E2E_FORM_FACTOR`, `E2E_CONFIG`, `E2E_AVD`, `E2E_APK` (another APK),
 `E2E_WAIT_TIMEOUT_MS` (20000), `E2E_STEP_TIMEOUT_MS` (90000), `E2E_SCENARIO_TIMEOUT_MS` (25 min, per try),
-`E2E_SKIP_STACK=1` (use a stack that is already up), `E2E_KEEP_STACK=1` (leave the stack *and* the emulators running),
+`E2E_SKIP_STACK=1` (use a stack that is already up; slot `i` then expects `basePort+i`), `E2E_KEEP_STACK=1` (leave the stack *and* the emulators running),
 `E2E_VERBOSE=1` (show compose output), `E2E_QUIET=1`.
 
 ## When a scenario fails
@@ -68,8 +75,8 @@ Then rerun only that scenario with `--skip-static --slots 1 --name`, and the ful
 "instrumentation process is not running" or "socket hang up" is the connection to the device, not the app. A retry
 normally handles it.
 
-A run that gets killed doesn't clean up. Stop its Appium, `docker compose -p <projectName> down -v` (slot 1 and up are
-`<projectName>-1`, …) and emulators yourself, and only those.
+A run that gets killed doesn't clean up. Stop its Appium, its stacks (`docker compose -p <name> down -v`, where the name is
+`<projectName>` or `<projectName>-<n>`) and the emulators it started yourself, and only those: another run may be going on.
 
 ## Writing steps
 
@@ -220,8 +227,9 @@ export default defineConfig({
 })
 ```
 
-- Slot `i` gets host port `basePort + i`. Publish `${E2E_BACKEND_PORT}` in the compose file, read `E2E_BACKEND_URL` in the
-  steps, and never write the host port down. Give each project its own range.
+- A slot gets host port `basePort + n` (see *Ports* above). Publish `${E2E_BACKEND_PORT}` in the compose file, read `E2E_BACKEND_URL` in the
+  steps, and never write the host port down. Give each project its own range, and
+  keep a project's base ports at least 100 apart.
 - The app always uses `http://localhost:<deviceReversePort>`; `adb reverse` leads to the slot's own stack. It is set once
   per run and lost when adb reconnects, so set it again in `beforeScenario`.
 - A stack starts with `docker compose up --wait`, so give services a healthcheck, and ends with `down -v`: volumes are

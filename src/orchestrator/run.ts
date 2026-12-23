@@ -1,11 +1,12 @@
 import { readyDevices } from '../android/adb.js'
 import type { ResolvedE2EConfig } from '../config/types.js'
 import { runTries } from './attempts.js'
+import { claimDevice, claimLane, isDeviceInUse, type Release } from './claims.js'
 import { scenarioKey, type PlannedScenario } from './plan.js'
 import { runScenario, SlotLostError } from './runner.js'
 import { createRun, finishRun, latestFull, type RunKind, type RunScenario } from './runs.js'
 import { orderByDuration, runScheduled } from './scheduler.js'
-import { chooseDevices, pinnedDevices, slotSpec } from './slot.js'
+import { chooseDevices, emulatorSerials, pinnedDevices, slotSpec } from './slot.js'
 import { bootEmulators, buildImages, createRuntime, setupSlot, teardownSlot, type SlotRuntime } from './slot-runtime.js'
 
 export interface RunRequest {
@@ -40,12 +41,46 @@ async function setupAll(
   return usable
 }
 
-export async function executeRun(request: RunRequest): Promise<{ ok: boolean; run: RunScenario[]; runId: string }> {
+export interface RunOutcome {
+  ok: boolean
+  run: RunScenario[]
+  runId: string
+}
+
+/** Claims devices and ports, so that runs of other projects, or of this one, can go on at the same time. */
+export async function executeRun(request: RunRequest): Promise<RunOutcome> {
+  const claims: Release[] = []
+  try {
+    return await runClaimed(request, await createSlots(request, claims))
+  } finally {
+    for (const release of claims) release()
+  }
+}
+
+async function createSlots(request: RunRequest, claims: Release[]): Promise<SlotRuntime[]> {
+  const { config } = request
+  const ready = devicesFor(request)
+  const inUse = ready.filter((udid) => isDeviceInUse(udid))
+  const runtimes: SlotRuntime[] = []
+  for (const [index, udid] of chooseDevices(request.slots, ready, pinnedDevices(request.slots), inUse).entries()) {
+    const release = claimDevice(udid)
+    if (!release) throw new Error(`Another end-to-end run just took ${udid}; run again`)
+    claims.push(release)
+    const lane = await claimLane()
+    claims.push(lane.release)
+    const spec = slotSpec(index, udid, config.stack, lane.number, config.skipStack ? index : lane.number)
+    if (lane.number !== index) {
+      console.log(`! Other ports are in use: slot ${index} gets Appium port ${spec.appiumPort}${spec.project ? ` and stack ${spec.project}` : ''}`)
+    }
+    runtimes.push(createRuntime(spec, config))
+  }
+  return runtimes
+}
+
+async function runClaimed(request: RunRequest, runtimes: SlotRuntime[]): Promise<RunOutcome> {
   const { config } = request
   const startedAt = new Date()
   const run = createRun(config.reportsDir, request.kind, startedAt)
-  const devices = chooseDevices(request.slots, readyDevicesFor(request), pinnedDevices(request.slots))
-  const runtimes = devices.map((udid, index) => createRuntime(slotSpec(index, udid, config.stack), config))
   const keepEmulator = config.keepStack
 
   console.log(`\n▶ ${request.kind} run ${run.id}: ${request.scenarios.length} scenarios on ${runtimes.length} slot(s)`)
@@ -103,13 +138,13 @@ export async function executeRun(request: RunRequest): Promise<{ ok: boolean; ru
     if (unrun > 0) console.error(`✖ ${unrun} scenario(s) did not run because every slot was lost`)
     return { ok: unrun === 0 && scenarios.every((s) => s.status === 'passed' || s.status === 'flaky'), run: scenarios, runId: run.id }
   } finally {
-    await Promise.all(runtimes.map((runtime) => teardownSlot(runtime, config, { startAvd: request.startAvd, logsDir: run.logsDir, keepEmulator })))
+    await Promise.all(runtimes.map((runtime) => teardownSlot(runtime, config, { logsDir: run.logsDir, keepEmulator })))
   }
 }
 
-function readyDevicesFor(request: RunRequest): string[] {
+/** Connected devices, plus the emulators this run may start. */
+function devicesFor(request: RunRequest): string[] {
   const ready = readyDevices()
   if (!request.startAvd) return ready
-  const wanted = Array.from({ length: request.slots }, (_, i) => `emulator-${5554 + 2 * i}`)
-  return [...new Set([...ready, ...wanted])]
+  return [...new Set([...ready, ...emulatorSerials(request.slots, (udid) => isDeviceInUse(udid))])]
 }

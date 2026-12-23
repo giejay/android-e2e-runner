@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { adb, readyDevices } from '../android/adb.js'
 import type { ResolvedE2EConfig } from '../config/types.js'
+import { isDeviceInUse } from './claims.js'
 import { chooseDevices, pinnedDevices } from './slot.js'
 
 const IS_WINDOWS = process.platform === 'win32'
@@ -94,7 +95,8 @@ export interface PreflightOptions {
 
 function deviceFailure(config: ResolvedE2EConfig, slots: number): Failure | null {
   try {
-    const udids = chooseDevices(slots, readyDevices(), pinnedDevices(slots))
+    const ready = readyDevices()
+    const udids = chooseDevices(slots, ready, pinnedDevices(slots), ready.filter((udid) => isDeviceInUse(udid)))
     if (config.formFactor.inputMode === 'dpad') {
       const characteristics = adb(udids[0], 'shell', 'getprop', 'ro.build.characteristics')
       if (!characteristics.includes('tv')) {
@@ -105,7 +107,7 @@ function deviceFailure(config: ResolvedE2EConfig, slots: number): Failure | null
   } catch (error) {
     return {
       title: String(error instanceof Error ? error.message : error),
-      fix: 'Check `adb devices` and that the serials in E2E_UDIDS are connected; without E2E_UDIDS the run starts the emulators itself.',
+      fix: 'Check `adb devices` and that the serials in E2E_UDIDS are connected and free; without E2E_UDIDS the run starts the emulators itself.',
     }
   }
 }

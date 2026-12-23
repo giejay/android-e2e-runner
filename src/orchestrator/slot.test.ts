@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chooseDevices, needsEmulatorStart, parseDeviceList, reversePorts, slotEnv, slotSpec, stackPorts } from './slot.js'
+import { chooseDevices, emulatorSerials, needsEmulatorStart, parseDeviceList, reversePorts, slotEnv, slotSpec, stackPorts } from './slot.js'
 
 const STACK = {
   projectName: 'demo-e2e',
@@ -72,6 +72,37 @@ test('chooseDevices picks ready emulators or pinned serials and errors clearly w
   assert.deepEqual(chooseDevices(1, ['emulator-5554', 'emulator-5556'], ['emulator-5556']), ['emulator-5556'])
   assert.throws(() => chooseDevices(3, ['emulator-5554', 'R58M123'], []), /3 slots need 3 emulators but 1 are available/)
   assert.throws(() => chooseDevices(1, ['emulator-5554'], ['emulator-5556']), /Not connected: emulator-5556/)
+})
+
+test('a slot in another lane moves its Appium ports, stack ports and compose project along', () => {
+  const slot = slotSpec(0, 'emulator-5560', STACK, 3)
+  assert.equal(slot.index, 0)
+  assert.equal(slot.appiumPort, 4726)
+  assert.equal(slot.systemPort, 8203)
+  assert.equal(slot.ports.backend, 18003)
+  assert.equal(slot.project, 'demo-e2e-3')
+  assert.equal(slotEnv(slot, { resultFile: 'r', attempt: 1 }).E2E_BACKEND_URL, 'http://localhost:18003')
+  assert.deepEqual(reversePorts(slot)[0], [18000, 18003])
+})
+
+test('a stack that was started by hand keeps its ports, whatever the lane', () => {
+  const slot = slotSpec(0, 'emulator-5560', STACK, 3, 0)
+  assert.equal(slot.appiumPort, 4726)
+  assert.equal(slot.ports.backend, 18000)
+  assert.equal(slot.project, 'demo-e2e')
+})
+
+test('devices of another run are passed over, and refused when pinned', () => {
+  const ready = ['emulator-5554', 'emulator-5556', 'emulator-5558']
+  assert.deepEqual(chooseDevices(2, ready, [], ['emulator-5554']), ['emulator-5556', 'emulator-5558'])
+  assert.throws(() => chooseDevices(3, ready, [], ['emulator-5554']), /3 slots need 3 emulators but 2 are available/)
+  assert.throws(() => chooseDevices(1, ready, ['emulator-5554'], ['emulator-5554']), /Another end-to-end run is using emulator-5554/)
+})
+
+test('emulatorSerials skips those of other runs and stays in adb\'s range', () => {
+  assert.deepEqual(emulatorSerials(3), ['emulator-5554', 'emulator-5556', 'emulator-5558'])
+  assert.deepEqual(emulatorSerials(2, (serial) => serial === 'emulator-5554'), ['emulator-5556', 'emulator-5558'])
+  assert.equal(emulatorSerials(100).at(-1), 'emulator-5584')
 })
 
 test('parseDeviceList and needsEmulatorStart handle pinned vs unpinned emulators', () => {

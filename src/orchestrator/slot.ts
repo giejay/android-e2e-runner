@@ -10,25 +10,34 @@ export interface SlotSpec {
   portSpecs: Record<string, PortSpec>
 }
 
-const APPIUM_BASE = 4723
-const SYSTEM_BASE = 8200
+export const APPIUM_BASE = 4723
+export const SYSTEM_BASE = 8200
+/** The range that adb looks for emulators in. */
+const FIRST_EMULATOR_PORT = 5554
+const LAST_EMULATOR_PORT = 5584
 
+/**
+ * `lane` is the number this slot claimed on the machine; it is the slot's own index unless other runs are going on.
+ * `stackNumber` differs from it only for a stack that was started by hand (`E2E_SKIP_STACK=1`).
+ */
 export function slotSpec(
   index: number,
   udid: string,
   stack?: Pick<StackConfig, 'projectName' | 'ports'>,
+  lane: number = index,
+  stackNumber: number = lane,
 ): SlotSpec {
   const ports: Record<string, number> = {}
   const portSpecs = stack?.ports ?? {}
   for (const [key, spec] of Object.entries(portSpecs)) {
-    ports[key] = spec.basePort + index
+    ports[key] = spec.basePort + stackNumber
   }
   return {
     index,
     udid,
-    appiumPort: APPIUM_BASE + index,
-    systemPort: SYSTEM_BASE + index,
-    project: stack ? (index === 0 ? stack.projectName : `${stack.projectName}-${index}`) : undefined,
+    appiumPort: APPIUM_BASE + lane,
+    systemPort: SYSTEM_BASE + lane,
+    project: stack ? (stackNumber === 0 ? stack.projectName : `${stack.projectName}-${stackNumber}`) : undefined,
     ports,
     portSpecs,
   }
@@ -90,8 +99,11 @@ export function slotEnv(
   }
 }
 
-export function chooseDevices(slots: number, ready: string[], explicit: string[]): string[] {
-  const candidates = explicit.length > 0 ? explicit : ready.filter((serial) => serial.startsWith('emulator-'))
+/** `inUse`: devices of other runs. They are passed over, and pinning one is an error. */
+export function chooseDevices(slots: number, ready: string[], explicit: string[], inUse: string[] = []): string[] {
+  const candidates = explicit.length > 0 ? explicit : ready.filter((serial) => serial.startsWith('emulator-') && !inUse.includes(serial))
+  const taken = explicit.filter((serial) => inUse.includes(serial))
+  if (taken.length > 0) throw new Error(`Another end-to-end run is using ${taken.join(', ')}`)
   const missing = explicit.filter((serial) => !ready.includes(serial))
   if (missing.length > 0) throw new Error(`Not connected: ${missing.join(', ')} (adb lists: ${ready.join(', ') || 'nothing'})`)
   if (candidates.length < slots) {
@@ -100,6 +112,15 @@ export function chooseDevices(slots: number, ready: string[], explicit: string[]
     )
   }
   return candidates.slice(0, slots)
+}
+
+/** The serials for `count` emulators to start, leaving out those of other runs. */
+export function emulatorSerials(count: number, isInUse: (serial: string) => boolean = () => false): string[] {
+  const serials: string[] = []
+  for (let port = FIRST_EMULATOR_PORT; serials.length < count && port <= LAST_EMULATOR_PORT; port += 2) {
+    if (!isInUse(`emulator-${port}`)) serials.push(`emulator-${port}`)
+  }
+  return serials
 }
 
 export const pinnedDevices = (slots: number): string[] =>

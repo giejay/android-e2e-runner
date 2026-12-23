@@ -92,8 +92,9 @@ function emulatorExecutable(): string {
 
 export const emulatorPort = (udid: string): number => Number(udid.replace('emulator-', ''))
 
-export async function startEmulator(avd: string, udid: string, logFile: string): Promise<void> {
-  if (readyDevices().includes(udid)) return
+/** Returns false when the emulator was already on; it is then not this run's to stop. */
+export async function startEmulator(avd: string, udid: string, logFile: string): Promise<boolean> {
+  if (readyDevices().includes(udid)) return false
   fs.mkdirSync(path.dirname(logFile), { recursive: true })
   const log = fs.openSync(logFile, 'w')
   const child = spawn(
@@ -113,6 +114,7 @@ export async function startEmulator(avd: string, udid: string, logFile: string):
       () => isBooted(udid),
       () => (child.exitCode !== null ? `exited with ${child.exitCode}${exitHint(logFile)}, see ${logFile}` : null),
     )
+    return true
   } catch (error) {
     killTree(child)
     throw error

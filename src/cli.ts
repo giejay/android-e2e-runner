@@ -10,17 +10,17 @@
  */
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
-import { readyDevices } from './android/adb.js'
 import { loadConfig } from './config/loader.js'
 import type { ResolvedE2EConfig } from './config/types.js'
 import { parseCli, type CliArgs } from './orchestrator/args.js'
+import { freeDevices, isDeviceInUse } from './orchestrator/claims.js'
 import { planScenarios, type PlannedScenario } from './orchestrator/plan.js'
 import { buildApk, preflight, runDryRun, staticChecks } from './orchestrator/preflight.js'
 import { resolveAppiumEntry, startEmulator, stopEmulator } from './orchestrator/processes.js'
 import { formatReport, selectFailures } from './orchestrator/report.js'
 import { executeRun } from './orchestrator/run.js'
 import { failuresOf, formFactorOf, latestFull, loadRun, retryRuns, type RunKind } from './orchestrator/runs.js'
-import { needsEmulatorStart, pinnedDevices } from './orchestrator/slot.js'
+import { emulatorSerials, needsEmulatorStart, pinnedDevices } from './orchestrator/slot.js'
 
 function fail(message: string): number {
   console.error(`\n✖ ${message}`)
@@ -28,7 +28,7 @@ function fail(message: string): number {
 }
 
 const startsEmulators = (config: ResolvedE2EConfig, slots: number, args: CliArgs): boolean =>
-  args.startEmulators || needsEmulatorStart(slots, readyDevices(), pinnedDevices(slots))
+  args.startEmulators || needsEmulatorStart(slots, freeDevices(), pinnedDevices(slots))
 
 const avdFor = (config: ResolvedE2EConfig, args: CliArgs, slots = args.slots): string | undefined =>
   startsEmulators(config, slots, args) ? config.avd : undefined
@@ -143,8 +143,10 @@ async function emulatorsCommand(config: ResolvedE2EConfig, args: CliArgs): Promi
   if ((action !== 'start' && action !== 'stop') || !Number.isInteger(total) || total < 1) {
     return fail('Usage: android-e2e emulators start|stop <count>')
   }
-  const udids = Array.from({ length: total }, (_, i) => `emulator-${5554 + 2 * i}`)
+  const udids = emulatorSerials(total)
   if (action === 'stop') {
+    const inUse = udids.filter((udid) => isDeviceInUse(udid))
+    if (inUse.length > 0) return fail(`An end-to-end run is using ${inUse.join(', ')}; nothing was stopped.`)
     for (const udid of udids) await stopEmulator(udid)
   } else {
     for (const [i, udid] of udids.entries()) {

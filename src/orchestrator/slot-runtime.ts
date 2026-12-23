@@ -11,6 +11,8 @@ export interface SlotRuntime {
   spec: SlotSpec
   stack?: Stack
   appium?: AppiumServer
+  /** This run started the emulator, so it also stops it. */
+  startedEmulator?: boolean
 }
 
 export interface SetupOptions {
@@ -70,7 +72,7 @@ export async function bootEmulators(runtimes: SlotRuntime[], options: SetupOptio
   const booted: SlotRuntime[] = []
   for (const runtime of runtimes) {
     try {
-      await startEmulator(options.startAvd, runtime.spec.udid, path.join(options.logsDir, `emulator-${runtime.spec.index}.log`))
+      runtime.startedEmulator = await startEmulator(options.startAvd, runtime.spec.udid, path.join(options.logsDir, `emulator-${runtime.spec.index}.log`))
       booted.push(runtime)
     } catch (error) {
       console.error(`✖ slot ${runtime.spec.index} (${runtime.spec.udid}) could not start: ${error}`)
@@ -96,5 +98,5 @@ export async function teardownSlot(
     fs.writeFileSync(logFile, await runtime.stack.logs().catch((error) => `could not read the stack logs: ${error}`))
     if (!config.keepStack) await runtime.stack.stop()
   }
-  if (options.startAvd && !options.keepEmulator) await stopEmulator(runtime.spec.udid)
+  if (runtime.startedEmulator && !options.keepEmulator) await stopEmulator(runtime.spec.udid)
 }
