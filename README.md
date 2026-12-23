@@ -2,6 +2,10 @@
 
 Config-driven parallel Android TV & mobile E2E test orchestrator built on Appium (UiAutomator2), WebdriverIO, Cucumber, and optional per-slot Docker Compose stacks.
 
+[`AGENTS.md`](AGENTS.md) has the full guide: sharing emulators, every helper, hooks, and what to do when a scenario fails. It ships with the package, so point your project's own `AGENTS.md` or `CLAUDE.md` to it:
+
+> Before running or writing end-to-end tests, read `e2e/node_modules/@giejay/android-e2e-runner/AGENTS.md`.
+
 ## CLI Commands
 
 ```bash
